@@ -80,6 +80,7 @@ describe("Earnings Security & Integrity Suite", () => {
       await EarningsEntryModel.deleteMany({
         platformName: { $in: ["Fiverr Freelance", "Toptal", "Upwork Global"] },
       });
+      await EarningsEntryModel.syncIndexes();
     }
     const app = createApp();
     await new Promise<void>((resolve) => {
@@ -368,6 +369,39 @@ describe("Earnings Security & Integrity Suite", () => {
       assert.strictEqual(res.status, 409); // E6: already decided is a conflict
       const json = (await res.json()) as any;
       assert.match(json.message, /already been rejected/i);
+    });
+
+    it("R-05: allows resubmitting a rejected earning while still blocking duplicate pending submissions", async () => {
+      const payload = {
+        platformName: "Toptal",
+        originalAmount: 250,
+        originalCurrency: "USD",
+        exchangeRate: 80,
+        evidence: "Corrected invoice with tax ID",
+      };
+
+      const resubmitRes = await fetch(`${baseUrl}/earnings`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenStudentA}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      assert.strictEqual(resubmitRes.status, 201);
+      const resubmitJson = (await resubmitRes.json()) as any;
+      assert.strictEqual(resubmitJson.data.verificationStatus, "PENDING");
+      assert.notStrictEqual(resubmitJson.data.id, pendingEarningId);
+
+      const dupRes = await fetch(`${baseUrl}/earnings`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenStudentA}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      assert.strictEqual(dupRes.status, 409);
     });
   });
 

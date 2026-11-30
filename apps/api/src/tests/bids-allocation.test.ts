@@ -79,6 +79,7 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
   const cleanup = async () => {
     await deleteConversationsBySubjectPrefix(`Bid update: ${PREFIX}`);
     await deleteConversationsBySubjectPrefix(`Allocation update: ${PREFIX}`);
+    await deleteConversationsBySubjectPrefix(`Project allocated: ${PREFIX}`);
     // A confirmed delivery may create a tier suggestion for a test student
     for (const id of STUDENT_IDS) await deleteTierSuggestionsForStudent(id);
     // Phase 4: allocation and reassignment add entries to the project timeline
@@ -242,6 +243,24 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
       assert.ok(inbox.json.data.some((item: any) => item.conversation.subject === `Bid update: ${PREFIX} ${OPP.race}`));
       const winnerInbox = await asStudent(winner, "GET", "/messages");
       assert.ok(!winnerInbox.json.data.some((item: any) => item.conversation.subject?.startsWith(`Bid update: ${PREFIX} ${OPP.race}`)), "the winner isn't told they lost");
+      assert.ok(winnerInbox.json.data.some((item: any) => item.conversation.subject === `Project allocated: ${PREFIX} ${OPP.race}`), "R-09: the winner receives an allocation message");
+    });
+
+    it("R-15: allocatedStudentId is hidden from other students in opportunity list and detail", async () => {
+      const winner = (await getOpp(OPP.race)).allocatedStudentId!;
+      const peer = STUDENT_IDS.find((id) => id !== winner)!;
+
+      const peerDetail = await asStudent(peer, "GET", `/opportunities/${OPP.race}`);
+      assert.strictEqual(peerDetail.status, 200);
+      assert.strictEqual(peerDetail.json.data.allocatedStudentId, undefined);
+      const peerList = await asStudent(peer, "GET", "/opportunities");
+      assert.strictEqual(peerList.status, 200);
+      assert.strictEqual(peerList.json.data.find((o: Opportunity) => o.id === OPP.race)?.allocatedStudentId, undefined);
+
+      const winnerDetail = await asStudent(winner, "GET", `/opportunities/${OPP.race}`);
+      assert.strictEqual(winnerDetail.json.data.allocatedStudentId, winner);
+      const winnerList = await asStudent(winner, "GET", "/opportunities");
+      assert.strictEqual(winnerList.json.data.find((o: Opportunity) => o.id === OPP.race)?.allocatedStudentId, winner);
     });
 
     it("E1 / ALLOC-02: allocating already-allocated work is refused (no silent overwrite)", async () => {
@@ -291,6 +310,8 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
       assert.strictEqual((await getOpp(OPP.race)).allocatedStudentId, to);
       const inbox = await asStudent(from, "GET", "/messages");
       assert.ok(inbox.json.data.some((item: any) => item.conversation.subject === `Allocation update: ${PREFIX} ${OPP.race}`), "previous student is told");
+      const toInbox = await asStudent(to, "GET", "/messages");
+      assert.ok(toInbox.json.data.some((item: any) => item.conversation.subject === `Project allocated: ${PREFIX} ${OPP.race}`), "R-09: reassigned student is notified");
     });
 
     it("E1b: delivered work can't be reassigned, and the allocated student can't withdraw", async () => {

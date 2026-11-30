@@ -10,7 +10,7 @@ import {
 } from "@edurev/mock-data";
 import { isDbConnected } from "../config/db.js";
 import { AllocationModel, BidModel, OpportunityModel, StudentModel } from "../models/index.js";
-import { deadlineInstant, getInstitutionTimeZone } from "../utils/time.js";
+import { dateInTimeZone, deadlineInstant, getInstitutionTimeZone } from "../utils/time.js";
 import { sendMessageService } from "./messages.service.js";
 import { checkSafeguardsService } from "./safeguard.service.js";
 import { logSlaEvent } from "./sla.service.js";
@@ -444,6 +444,18 @@ async function notifyStudents(actor: Actor, studentIds: string[], subject: strin
   }
 }
 
+/** R-09: tells the winning or reassigned student so they see the allocation and its 24-hour kick-off window. */
+async function notifyAllocatedStudent(actor: Actor, studentId: string, opp: Opportunity, deadline: Date, reassigned = false): Promise<void> {
+  const dueDay = dateInTimeZone(deadline, await getInstitutionTimeZone());
+  const verb = reassigned ? "reassigned" : "allocated";
+  await notifyStudents(
+    actor,
+    [studentId],
+    `Project allocated: ${opp.title}`,
+    `"${opp.title}" has been ${verb} to you by ${actor.name} (due ${dueDay}). Open the project page to kick off work within 24 hours.`
+  );
+}
+
 export interface AllocateOptions {
   /** D7: required when an Administrator assigns a student who didn't bid. */
   reason?: string;
@@ -540,6 +552,7 @@ export async function allocateOpportunityService(opportunityId: string, studentI
   }
 
   await recordSlaEvent({ opportunityId, studentId, type: "ALLOCATED", by: actor.name, note: direct ? `Direct assignment: ${options.reason!.trim()}` : undefined });
+  await notifyAllocatedStudent(actor, studentId, opp, deadline);
   await notifyStudents(
     actor,
     rejected,
@@ -603,6 +616,7 @@ export async function reassignAllocationService(opportunityId: string, toStudent
   }
 
   await recordSlaEvent({ opportunityId, studentId: toStudentId, type: "REASSIGNED", by: actor.name, note: `From ${fromStudentId}: ${reason.trim()}` });
+  await notifyAllocatedStudent(actor, toStudentId, opp, deadline, true);
   await notifyStudents(
     actor,
     [fromStudentId],

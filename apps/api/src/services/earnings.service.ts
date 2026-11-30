@@ -41,13 +41,15 @@ export async function submitEarningService(input: CreateEarningInput): Promise<E
   const earningDate = input.earningDate || new Date().toISOString().split("T")[0];
   const convertedAmount = Number((input.originalAmount * rate).toFixed(2));
 
-  // Server-side duplicate checking (studentId + platformName + originalAmount + earningDate)
+  // Server-side duplicate checking (studentId + platformName + originalAmount + earningDate);
+  // rejected entries may be corrected and resubmitted (R-05)
   if (isDbConnected()) {
     const existing = await EarningsEntryModel.findOne({
       studentId: input.studentId,
       platformName: input.platformName,
       originalAmount: input.originalAmount,
       earningDate,
+      verificationStatus: { $ne: "REJECTED" },
     });
     if (existing) {
       const err: any = new Error("Duplicate earning submission detected for this platform, date, and amount.");
@@ -60,7 +62,8 @@ export async function submitEarningService(input: CreateEarningInput): Promise<E
         x.studentId === input.studentId &&
         x.platformName === input.platformName &&
         x.originalAmount === input.originalAmount &&
-        x.earningDate === earningDate
+        x.earningDate === earningDate &&
+        x.verificationStatus !== "REJECTED"
     );
     if (dup) {
       const err: any = new Error("Duplicate earning submission detected.");

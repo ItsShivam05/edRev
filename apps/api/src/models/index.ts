@@ -221,8 +221,11 @@ const earningsEntrySchema = new Schema<EarningsEntry>(
   { timestamps: true }
 );
 
-// E6: the same earning (student + platform + amount + date) can only be recorded once, even on a double-click
-earningsEntrySchema.index({ studentId: 1, platformName: 1, originalAmount: 1, earningDate: 1 }, { unique: true });
+// E6 / R-05: prevent duplicate PENDING/VERIFIED submissions, while allowing resubmission after REJECTED
+earningsEntrySchema.index(
+  { studentId: 1, platformName: 1, originalAmount: 1, earningDate: 1 },
+  { unique: true, partialFilterExpression: { verificationStatus: { $in: ["PENDING", "VERIFIED"] } } }
+);
 
 // 6. PlatformAccount Model
 const platformAccountSchema = new Schema<PlatformAccount>(
