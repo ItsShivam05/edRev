@@ -209,6 +209,8 @@ Also available: `editor@`, `guild@`, `placement@`, `dean@`.
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017/edurev` | Database connection |
 | `JWT_SECRET` | dev value | Token secret (32+ characters required in production) |
 | `REQUIRE_DB` | `false` | Refuse to start without MongoDB |
+| `TRUST_PROXY`| Number of proxies in front of the API (set to 1 on Render) | unset locally |
+
 
 See [`.env.example`](.env.example) for the full list.
 
