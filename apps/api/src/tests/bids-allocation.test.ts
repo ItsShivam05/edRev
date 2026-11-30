@@ -246,6 +246,23 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
       assert.ok(winnerInbox.json.data.some((item: any) => item.conversation.subject === `Project allocated: ${PREFIX} ${OPP.race}`), "R-09: the winner receives an allocation message");
     });
 
+    it("R-15: allocatedStudentId is hidden from other students in opportunity list and detail", async () => {
+      const winner = (await getOpp(OPP.race)).allocatedStudentId!;
+      const peer = STUDENT_IDS.find((id) => id !== winner)!;
+
+      const peerDetail = await asStudent(peer, "GET", `/opportunities/${OPP.race}`);
+      assert.strictEqual(peerDetail.status, 200);
+      assert.strictEqual(peerDetail.json.data.allocatedStudentId, undefined);
+      const peerList = await asStudent(peer, "GET", "/opportunities");
+      assert.strictEqual(peerList.status, 200);
+      assert.strictEqual(peerList.json.data.find((o: Opportunity) => o.id === OPP.race)?.allocatedStudentId, undefined);
+
+      const winnerDetail = await asStudent(winner, "GET", `/opportunities/${OPP.race}`);
+      assert.strictEqual(winnerDetail.json.data.allocatedStudentId, winner);
+      const winnerList = await asStudent(winner, "GET", "/opportunities");
+      assert.strictEqual(winnerList.json.data.find((o: Opportunity) => o.id === OPP.race)?.allocatedStudentId, winner);
+    });
+
     it("E1 / ALLOC-02: allocating already-allocated work is refused (no silent overwrite)", async () => {
       const winner = (await getOpp(OPP.race)).allocatedStudentId!;
       const other = STUDENT_IDS.find((id) => id !== winner)!;

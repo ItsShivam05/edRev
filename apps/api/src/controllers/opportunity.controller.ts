@@ -14,7 +14,7 @@ import {
   withdrawMyBidService,
   type BidChanges,
 } from "../services/opportunity.service.js";
-import { can } from "@edurev/types";
+import { can, type Opportunity } from "@edurev/types";
 import { ownStudentId } from "../middleware/auth.middleware.js";
 import { proposalPdfProblem } from "../utils/uploads.js";
 
@@ -24,10 +24,19 @@ const errorResponse = (res: Response, message: string, status = 400) =>
 const getParam = (param: string | string[] | undefined): string =>
   Array.isArray(param) ? param[0] : param || "";
 
-export async function getOpportunitiesHandler(_req: Request, res: Response): Promise<void> {
+/** R-15: hides who won an opportunity from other students (staff and the allocated student still see it). */
+function redactAllocatedStudentForPeer(opp: Opportunity, user: Request["user"]): Opportunity {
+  if (user?.role !== "STUDENT" || !opp.allocatedStudentId || opp.allocatedStudentId === ownStudentId(user)) {
+    return opp;
+  }
+  const { allocatedStudentId: _, ...rest } = opp;
+  return rest;
+}
+
+export async function getOpportunitiesHandler(req: Request, res: Response): Promise<void> {
   try {
     const opps = await getOpportunitiesService();
-    res.json({ data: opps });
+    res.json({ data: opps.map((opp) => redactAllocatedStudentForPeer(opp, req.user)) });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to fetch opportunities.", 500);
   }
@@ -41,7 +50,7 @@ export async function getOpportunityByIdHandler(req: Request, res: Response): Pr
       errorResponse(res, "Opportunity not found.", 404);
       return;
     }
-    res.json({ data: opp });
+    res.json({ data: redactAllocatedStudentForPeer(opp, req.user) });
   } catch (err: any) {
     errorResponse(res, err.message || "Error fetching opportunity.", 500);
   }
