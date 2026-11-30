@@ -35,6 +35,7 @@ import { deleteConversationsForStudents } from "../services/messages.service.js"
 import { deleteTierSuggestionsForStudent } from "../services/onboarding.service.js";
 import { deleteOverridesForStudents } from "../services/safeguard.service.js";
 import { deleteSlaEventsFor } from "../services/sla.service.js";
+import { dateInTimeZone, getInstitutionTimeZone } from "../utils/time.js";
 import { createToken, makeClient, startTestServer, stopTestServer, type TestUser } from "./helpers.js";
 
 // Phase 4: safeguards engine, weekly hours, SLA lifecycle, reminders, help requests and skill match.
@@ -424,6 +425,19 @@ describe("Phase 4: safeguards, hours and SLA (API)", () => {
       assert.strictEqual((await call("DELETE", `/blackouts/${created.json.data.id}`, { as: "admin" })).status, 200);
       blackoutIds.pop();
       assert.strictEqual((await rule(S.exam, "BLACKOUT")).outcome, "PASS");
+    });
+
+    it("readiness blackoutActive matches the student's programme/year and today's institutional date", async () => {
+      const today = dateInTimeZone(new Date(), await getInstitutionTimeZone());
+      const active = await call("POST", "/blackouts", { as: "faculty", body: { title: `${PREFIX} Finals Today`, startDate: today, endDate: today, programs: [`${PREFIX} Exam Programme`] } });
+      assert.strictEqual(active.status, 201);
+      blackoutIds.push(active.json.data.id);
+      const examReadiness = await as(S.exam, "GET", `/students/${S.exam}/readiness`);
+      const otherReadiness = await as(S.att, "GET", `/students/${S.att}/readiness`);
+      assert.strictEqual(examReadiness.json.data.blackoutActive, true);
+      assert.strictEqual(otherReadiness.json.data.blackoutActive, false);
+      assert.strictEqual((await call("DELETE", `/blackouts/${active.json.data.id}`, { as: "admin" })).status, 200);
+      blackoutIds.pop();
     });
 
     it("G7: the health cards count students per rule", async () => {

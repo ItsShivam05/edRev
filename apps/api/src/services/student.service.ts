@@ -11,12 +11,12 @@ import {
 import { isDbConnected } from "../config/db.js";
 import {
   AcademicSnapshotModel,
-  BlackoutPeriodModel,
   HourLogModel,
   StudentModel,
   TrainingModuleModel,
 } from "../models/index.js";
-import { checkSafeguardsService } from "./safeguard.service.js";
+import { dateInTimeZone, getInstitutionTimeZone } from "../utils/time.js";
+import { blackoutAppliesTo, checkSafeguardsService, getBlackoutPeriodsService } from "./safeguard.service.js";
 
 export async function getStudentsService(): Promise<Student[]> {
   if (isDbConnected()) {
@@ -132,21 +132,17 @@ export async function getStudentReadinessService(id: string): Promise<StudentRea
 
   let academic: AcademicSnapshot | null = null;
   let hours: HourLog | null = null;
-  let blackoutActive = false;
   let trainingModulesList: TrainingModule[] = [];
 
   if (isDbConnected()) {
-    const [acadDoc, hourDoc, blackouts, trainDocs] = await Promise.all([
+    const [acadDoc, hourDoc, trainDocs] = await Promise.all([
       AcademicSnapshotModel.findOne({ studentId: id }).lean(),
       HourLogModel.findOne({ studentId: id }).lean(),
-      BlackoutPeriodModel.find().lean(),
       TrainingModuleModel.find({ studentId: id }).lean(),
     ]);
 
     academic = acadDoc ? stripMongoFields<AcademicSnapshot>(acadDoc) : null;
     hours = hourDoc ? stripMongoFields<HourLog>(hourDoc) : null;
-    const now = new Date();
-    blackoutActive = blackouts.some((b: any) => now >= new Date(b.startDate) && now <= new Date(b.endDate));
     trainingModulesList = trainDocs.map((item) => stripMongoFields<TrainingModule>(item));
   } else {
     academic = mockAcademicSnapshots.find((a) => a.studentId === id) || null;
@@ -154,7 +150,13 @@ export async function getStudentReadinessService(id: string): Promise<StudentRea
     trainingModulesList = mockTrainingModules[id] || [];
   }
 
-  const safeguardCheck = await checkSafeguardsService(id);
+  const [safeguardCheck, blackouts, timeZone] = await Promise.all([
+    checkSafeguardsService(id),
+    getBlackoutPeriodsService(),
+    getInstitutionTimeZone(),
+  ]);
+  const today = dateInTimeZone(new Date(), timeZone);
+  const blackoutActive = blackouts.some((b) => blackoutAppliesTo(b, student) && b.startDate <= today && today <= b.endDate);
   const completedCount = trainingModulesList.filter((m) => m.status === "COMPLETED").length;
   const totalCount = trainingModulesList.length;
   const progressPercentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : student.trainingProgress;
