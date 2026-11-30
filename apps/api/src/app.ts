@@ -20,6 +20,11 @@ import helpRoutes from "./routes/help.routes.js";
 export function createApp() {
   const app = express();
 
+  // R-20: behind a hosting proxy (Render) rate limits must see each visitor's real IP address, not the proxy's.
+// TRUST_PROXY = how many proxies sit in front of the API (Render: 1). Unset = trust none (localdevelopment).
+const trustProxy = Number(process.env.TRUST_PROXY);
+if (Number.isInteger(trustProxy) && trustProxy > 0) app.set("trust proxy", trustProxy);
+
   app.use(
     cors({
       // S14: WEB_ORIGIN (comma-separated) everywhere; any loopback origin too outside production.
